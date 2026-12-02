@@ -1,4 +1,10 @@
-import type { WISLAudioProcessorConfig } from "../shared";
+import {
+  type GetConfigInputsWithScopes,
+  initializeWISLScopeArrays,
+  type WISLAudioProcessorConfig,
+  type WISLProcessorOptions,
+  type WISLScopeArrays,
+} from "../shared";
 
 /**
  * Array of arrays for each input containing arrays for each channel.
@@ -50,7 +56,7 @@ export interface WebAudioOptions {
   /**
    * Data passed from AudioWorkletNode to the audio thread
    */
-  processorOptions?: unknown;
+  processorOptions: WISLProcessorOptions;
 }
 
 export type WISLInputs<T> = { [K in keyof T]: Float32Array[] };
@@ -80,6 +86,7 @@ export abstract class BaseWISLAudioProcessor<
   }
 
   private inputIndexMap: string[];
+  private inputScopes?: Record<GetConfigInputsWithScopes<C>, WISLScopeArrays>;
   private outputIndexMap: string[];
   private processArgs: WISLProcessArgs<C>;
 
@@ -109,11 +116,48 @@ export abstract class BaseWISLAudioProcessor<
       (this.processArgs.outputs as Record<string, unknown>)[name] = new Float32Array([]);
       this.outputIndexMap[info.index] = name;
     }
+
+    for (const [name, buffers] of Object.entries(
+      options.processorOptions.inputScopeBuffers ?? {},
+    )) {
+      this.inputScopes ??= {} as Record<GetConfigInputsWithScopes<C>, WISLScopeArrays>;
+      this.inputScopes[name as GetConfigInputsWithScopes<C>] = initializeWISLScopeArrays(buffers);
+    }
   }
 
   process(inputs: WebAudioInputs, outputs: WebAudioOutputs, params: WebAudioParams): boolean {
     for (let i = 0; i < inputs.length; i++) {
-      (this.processArgs.inputs as Record<string, unknown>)[this.inputIndexMap[i]] = inputs[i];
+      const inputName = this.inputIndexMap[i];
+
+      if (this.inputScopes !== undefined && inputName in this.inputScopes) {
+        const arrays = this.inputScopes[inputName as GetConfigInputsWithScopes<C>];
+
+        if (arrays.active[0] === 1 && isConnected(inputs[i])) {
+          const inputData = inputs[i][0];
+          const waveform = arrays.waveform;
+          const bufferLength = waveform.length;
+          const inputLength = inputData.length;
+          let writePointer = arrays.writePointer[0];
+          const spaceUntilEnd = bufferLength - writePointer;
+
+          if (inputLength <= spaceUntilEnd) {
+            waveform.set(inputData, writePointer);
+            writePointer += inputLength;
+            if (writePointer === bufferLength) {
+              writePointer = 0;
+            }
+          } else {
+            waveform.set(inputData.subarray(0, spaceUntilEnd), writePointer);
+            const remaining = inputLength - spaceUntilEnd;
+            waveform.set(inputData.subarray(spaceUntilEnd), 0);
+            writePointer = remaining;
+          }
+
+          arrays.writePointer[0] = writePointer;
+        }
+      }
+
+      (this.processArgs.inputs as Record<string, unknown>)[inputName] = inputs[i];
     }
     for (let i = 0; i < outputs.length; i++) {
       (this.processArgs.outputs as Record<string, unknown>)[this.outputIndexMap[i]] = outputs[i];
