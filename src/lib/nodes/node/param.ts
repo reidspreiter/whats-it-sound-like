@@ -5,15 +5,7 @@ const getDecimalLength = (n: number): number => {
   return parts[1]?.length || 0;
 };
 
-export const getDisplayValueString = (
-  value: number,
-  step?: number,
-  displayConfig?: DisplayConfig,
-) => {
-  const precision =
-    step === 0 || step === undefined
-      ? (displayConfig?.displayPrecision ?? 4)
-      : getDecimalLength(step);
+export const getDisplayValue = (value: number, displayConfig?: DisplayConfig) => {
   const displayBase = displayConfig?.displayBase ?? 0;
   const displayMultiplier = displayConfig?.displayMultiplier ?? 1;
   const displayOffset = displayConfig?.displayOffset ?? 0;
@@ -24,7 +16,20 @@ export const getDisplayValueString = (
     value = Math.pow(displayBase, value);
   }
 
-  value = value * displayMultiplier + displayOffset;
+  return value * displayMultiplier + displayOffset;
+};
+
+export const getDisplayValueString = (
+  value: number,
+  step?: number,
+  displayConfig?: DisplayConfig,
+) => {
+  value = getDisplayValue(value, displayConfig);
+
+  const precision =
+    step === 0 || step === undefined
+      ? (displayConfig?.displayPrecision ?? 4)
+      : getDecimalLength(step);
 
   if (value === Number.MIN_SAFE_INTEGER) {
     return "-Infinity";
