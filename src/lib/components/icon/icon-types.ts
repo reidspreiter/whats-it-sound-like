@@ -1,9 +1,12 @@
 // Automatically generated. Do not modify.
 export type IconName =
+  | "arrow-down-right"
+  | "arrow-up-right"
   | "backspace"
   | "caret-right"
   | "check"
   | "copy"
+  | "equalizer"
   | "export"
   | "folder-open"
   | "import"
@@ -13,6 +16,8 @@ export type IconName =
   | "path"
   | "pencil"
   | "plus"
+  | "prohibit"
   | "speaker-hifi"
   | "trash"
+  | "wave-sine"
   | "x-circle";
