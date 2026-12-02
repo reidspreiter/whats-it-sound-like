@@ -1,6 +1,13 @@
-import type { FFTSize, WISLAudioProcessorConfig } from "./shared";
-
 import { WISLAnalyzerNode } from "./analyzer";
+import { WISLScope } from "./scope";
+import {
+  type FFTSize,
+  type GetConfigInputsWithScopes,
+  SCOPE_WAVEFORM_SAMPLES,
+  type WISLAudioProcessorConfig,
+  type WISLScopeArrayBuffers,
+  type WISLWorkletNodeOptions,
+} from "./shared";
 
 const ANALYZE_ALL_CHANNELS_ID = -1;
 
@@ -20,11 +27,28 @@ export class ProcessorWorkletNode<
   TProcessorConfig extends WISLAudioProcessorConfig = WISLAudioProcessorConfig,
 > extends AudioWorkletNode {
   private config: WISLAudioProcessorConfig;
+  private inputScopes: Record<GetConfigInputsWithScopes<TProcessorConfig>, WISLScope>;
   private outputAnalyzers: OutputAnalyzers<TProcessorConfig> = {};
 
   constructor(context: BaseAudioContext, config: WISLAudioProcessorConfig) {
     const inputEntries = Object.entries(config.inputs);
     const outputEntries = Object.entries(config.outputs);
+
+    const inputScopes = {} as Record<GetConfigInputsWithScopes<TProcessorConfig>, WISLScope>;
+    const inputScopeBuffers: Record<string, WISLScopeArrayBuffers> = {};
+
+    for (const [name, info] of inputEntries) {
+      if (info.withScope) {
+        const buffers: WISLScopeArrayBuffers = {
+          active: new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT),
+          waveform: new SharedArrayBuffer(Float32Array.BYTES_PER_ELEMENT * SCOPE_WAVEFORM_SAMPLES),
+          writePointer: new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT),
+        };
+
+        inputScopeBuffers[name] = buffers;
+        inputScopes[name as GetConfigInputsWithScopes<TProcessorConfig>] = new WISLScope(buffers);
+      }
+    }
 
     const outputChannelCount = new Array<number>(outputEntries.length);
 
@@ -40,11 +64,23 @@ export class ProcessorWorkletNode<
         inputEntries.length === 0 && outputEntries.length === 0 ? 1 : inputEntries.length,
       numberOfOutputs: outputEntries.length,
       outputChannelCount,
-    } satisfies AudioWorkletNodeOptions;
+      processorOptions: {
+        inputScopeBuffers,
+      },
+    } satisfies WISLWorkletNodeOptions;
 
     super(context, config.name, options);
 
     this.config = config;
+    this.inputScopes = inputScopes;
+  }
+
+  /**
+   * Get a scope for an input with a scope in the node config
+   * @param name The name of the input
+   */
+  getInputScope(name: GetConfigInputsWithScopes<TProcessorConfig>): WISLScope {
+    return this.inputScopes[name];
   }
 
   /**
@@ -70,6 +106,18 @@ export class ProcessorWorkletNode<
     const param = this.parameters.get(String(name));
     if (param !== undefined) {
       param.value = value;
+    }
+  }
+
+  startScopes() {
+    for (const scope of Object.values(this.inputScopes)) {
+      (scope as WISLScope).start();
+    }
+  }
+
+  stopScopes() {
+    for (const scope of Object.values(this.inputScopes)) {
+      (scope as WISLScope).stop();
     }
   }
 
