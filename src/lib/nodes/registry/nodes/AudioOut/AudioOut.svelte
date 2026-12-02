@@ -53,10 +53,10 @@
     <div bind:this={lChannelMeter} class="meter"></div>
     <div bind:this={rChannelMeter} class="meter"></div>
   </div>
-  <Knob {...getKnobProps("level")} label="Level" />
+  <Knob {...getKnobProps("level")} />
   <div style="display: flex;">
-    <Jack {...getJackProps("leftMono")} label="L/Mon" />
-    <Jack {...getJackProps("right")} label="Right" />
+    <Jack {...getJackProps("leftMono")} />
+    <Jack {...getJackProps("right")} />
   </div></NodeSurface
 >
 

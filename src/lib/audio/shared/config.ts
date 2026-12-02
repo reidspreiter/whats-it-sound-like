@@ -1,17 +1,15 @@
 import type {
-  ReservedParamNames,
+  RejectReservedParamName,
   WISLAudioInputInfo,
   WISLAudioOutputInfo,
   WISLAudioParamInfo,
   WISLAudioProcessorConfig,
 } from ".";
 
-type RejectReservedParamName<TKey extends string> = TKey extends ReservedParamNames
-  ? ["Error: Parameter name is reserved", TKey]
-  : TKey;
+type Prettify<T> = { [K in keyof T]: T[K] } & {};
 
 class ProcessorConfigBuilder<
-  TInputs extends string = never,
+  TInputs extends Record<string, WISLAudioInputInfo<boolean>> = {},
   TOutputs extends string = never,
   TParams extends string = never,
 > {
@@ -35,12 +33,29 @@ class ProcessorConfigBuilder<
   /**
    * Add an input to the processor
    * @param key The name of the input
+   * @param config Optional configuration
+   * @param config.withScope Initialize a scope for this input
+   * @param config.label Label to be displayed on the output jack
    */
-  addInput<const TKey extends string>(key: TKey) {
+  addInput<const TKey extends string, TWithScope extends boolean = false>(
+    key: TKey,
+    config?: { label?: string; withScope?: TWithScope },
+  ) {
     const inputIndex = Object.keys(this.data.inputs).length;
-    const nextInputs = { ...this.data.inputs, [key]: { index: inputIndex } as WISLAudioInputInfo };
+    const withScope = (config?.withScope ?? false) as TWithScope;
 
-    return new ProcessorConfigBuilder<TInputs | TKey, TOutputs, TParams>(undefined, undefined, {
+    const nextInputs = {
+      ...this.data.inputs,
+      [key]: {
+        index: inputIndex,
+        label: config?.label,
+        withScope,
+      } as WISLAudioInputInfo<TWithScope>,
+    };
+
+    type NextInputs = Prettify<Record<TKey, WISLAudioInputInfo<TWithScope>> & TInputs>;
+
+    return new ProcessorConfigBuilder<NextInputs, TOutputs, TParams>(undefined, undefined, {
       ...this.data,
       inputs: nextInputs,
     });
@@ -49,14 +64,22 @@ class ProcessorConfigBuilder<
   /**
    * Add an output to the processor
    * @param key The name of the output
-   * @param config Optional configuration.
+   * @param config Optional configuration
    * @param config.channelCount Number of channels the output supports. Defaults to 1
+   * @param config.label Label to be displayed on the output jack
    */
-  addOutput<const TKey extends string>(key: TKey, config?: { channelCount?: number }) {
+  addOutput<const TKey extends string>(
+    key: TKey,
+    config?: { channelCount?: number; label?: string },
+  ) {
     const outputIndex = Object.keys(this.data.outputs).length;
     const nextOutputs = {
       ...this.data.outputs,
-      [key]: { channelCount: config?.channelCount ?? 1, index: outputIndex } as WISLAudioOutputInfo,
+      [key]: {
+        channelCount: config?.channelCount ?? 1,
+        index: outputIndex,
+        label: config?.label,
+      } as WISLAudioOutputInfo,
     };
 
     return new ProcessorConfigBuilder<TInputs, TKey | TOutputs, TParams>(undefined, undefined, {
@@ -87,7 +110,7 @@ class ProcessorConfigBuilder<
   }
 
   build(): WISLAudioProcessorConfig<TInputs, TOutputs, TParams> {
-    return this.data;
+    return this.data as WISLAudioProcessorConfig<TInputs, TOutputs, TParams>;
   }
 }
 

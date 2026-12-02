@@ -3,6 +3,7 @@
 
   interface SwitchHousingProps {
     children?: Snippet;
+    label?: string;
     switchHeight?: string;
     switchWidth?: string;
     switchZ?: string;
@@ -10,6 +11,7 @@
 
   let {
     children,
+    label,
     switchHeight = "32px",
     switchWidth = "32px",
     switchZ = "10px",
@@ -20,6 +22,9 @@
   <div class="switch-track" style="--switch-width: {switchWidth}; --switch-height: {switchHeight};">
     {@render children?.()}
   </div>
+  {#if label !== undefined}
+    <p style="text-align: center; margin-top: 1px;">{label}</p>
+  {/if}
 </div>
 
 <style>
@@ -27,7 +32,7 @@
     display: inline-block;
     border-radius: 6px;
     border-width: 1px;
-    margin: 8px;
+    padding: 2px 10px;
   }
 
   .switch-track {

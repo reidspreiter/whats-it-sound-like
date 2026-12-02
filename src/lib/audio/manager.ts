@@ -6,6 +6,9 @@ class AudioManager {
   get destination(): AudioNode {
     return this.globalGain;
   }
+  get sampleRate() {
+    return this.context.sampleRate;
+  }
   private context: AudioContext;
   private globalGain: GainNode;
 

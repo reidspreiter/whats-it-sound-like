@@ -60,6 +60,10 @@
   };
 
   const setValue = (v: number) => {
+    if (step !== undefined && step !== 0) {
+      v = Math.round(v / step) * step;
+    }
+
     v = clamp(v, min, max);
     const newPercent = (v - min) / (max - min);
     percent = newPercent;
@@ -156,7 +160,7 @@
     <Popper bind:open={valueMenuOpen} side="top">
       <Surface>
         <div>
-          {label}:<TextField
+          {displayConfig?.displayLabel ?? label}:<TextField
             value={displayValue}
             onchange={(e) => {
               let newValue = Number(e.currentTarget.value);
@@ -199,7 +203,7 @@
     style:--knob-rotation="{240 * percent - 120}deg"
     use:tooltip={{
       essential: true,
-      text: `${label}: ${displayValue} ${displayConfig?.displayUnit ?? ""}`,
+      text: `${displayConfig?.displayLabel ?? label}: ${displayValue} ${displayConfig?.displayUnit ?? ""}`,
     }}
   >
     <span class="knob-indicator" {...indicatorProps}></span>

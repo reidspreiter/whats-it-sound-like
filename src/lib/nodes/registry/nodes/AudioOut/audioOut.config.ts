@@ -2,8 +2,8 @@ import { createProcessorConfig } from "../../../../audio/shared";
 import url from "./audioOut.worklet.ts?worker&url";
 
 export default createProcessorConfig("audio-out", url)
-  .addInput("leftMono")
-  .addInput("right")
+  .addInput("leftMono", { label: "L/Mon" })
+  .addInput("right", { label: "Right" })
   .addOutput("out", { channelCount: 2 })
   // Formula to convert amplitude to db:
   // :  20 * log10(amplitude)
@@ -17,6 +17,7 @@ export default createProcessorConfig("audio-out", url)
       displayMultiplier: 40,
       displayUnit: "dB",
     },
+    label: "Level",
     max: 2,
     min: 0,
   })
