@@ -3,7 +3,14 @@ import { useNodesData, useSvelteFlow } from "@xyflow/svelte";
 import type { WISLAudioProcessorConfig } from "../../audio/shared";
 import type { JackProps, JackType, KnobProps } from "./components";
 
-import { getNodeRenderContext, type WISLNode, type WISLNodeConfig } from ".";
+import {
+  type GenericParamConfig,
+  getDisplayValue,
+  getNodeRenderContext,
+  type MergeParams,
+  type WISLNode,
+  type WISLNodeConfig,
+} from ".";
 import { nodeRegistry } from "../registry";
 
 const useAnimation = (animate: FrameRequestCallback) => {
@@ -32,14 +39,39 @@ const useAnimation = (animate: FrameRequestCallback) => {
 };
 
 type GetParams<TNode extends WISLNode> =
-  TNode extends WISLNode<string, infer TProcessorConfig extends WISLAudioProcessorConfig>
-    ? { [P in keyof TProcessorConfig["params"]]: number }
+  TNode extends WISLNode<
+    string,
+    infer TNumberParamNames extends string,
+    infer TGenericParams extends Record<string, GenericParamConfig>,
+    infer TProcessorConfig extends undefined | WISLAudioProcessorConfig
+  >
+    ? MergeParams<TProcessorConfig, TNumberParamNames, TGenericParams>
+    : Record<string, unknown>;
+
+type GetNumericParams<TNode extends WISLNode> =
+  TNode extends WISLNode<
+    string,
+    infer TNumberParamNames extends string,
+    infer _ extends Record<string, GenericParamConfig>,
+    infer TProcessorConfig extends undefined | WISLAudioProcessorConfig
+  >
+    ? {
+        [
+          K in
+            | TNumberParamNames
+            | (TProcessorConfig extends { params?: infer TParams }
+                ? Extract<keyof TParams, string>
+                : never)
+        ]: number;
+      }
     : Record<string, unknown>;
 
 interface WISLNodeUtilities<TNode extends WISLNode = WISLNode> {
   getJackProps: <
     TName extends (TNode extends WISLNode<
       string,
+      never,
+      Record<string, GenericParamConfig>,
       infer TProcessorConfig extends WISLAudioProcessorConfig
     >
       ? keyof TProcessorConfig["inputs"] | keyof TProcessorConfig["outputs"]
@@ -47,12 +79,17 @@ interface WISLNodeUtilities<TNode extends WISLNode = WISLNode> {
   >(
     name: TName,
   ) => JackProps;
-  getKnobProps: <TName extends keyof GetParams<TNode>>(name: string & TName) => KnobProps;
+  getKnobProps: <TName extends keyof GetNumericParams<TNode>>(name: string & TName) => KnobProps;
   setParam: <TName extends keyof GetParams<TNode>>(
     name: string & TName,
     value: GetParams<TNode>[TName],
   ) => void;
   useAnimation: typeof useAnimation;
+  useDisplayValue: <TName extends keyof GetNumericParams<TNode>>(
+    name: string & TName,
+  ) => {
+    readonly current: number;
+  };
 }
 
 export function useWISLNode<TNode extends WISLNode = WISLNode>(
@@ -71,6 +108,7 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
     },
     setParam: () => {},
     useAnimation,
+    useDisplayValue: () => ({ current: 0 }),
   };
 
   if (context.visualOnly) {
@@ -94,7 +132,7 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
   }
 
   const nodeConfig = nodeRegistry[type]?.config as unknown as
-    undefined | WISLNodeConfig<string, WISLAudioProcessorConfig>;
+    undefined | WISLNodeConfig<string, string, {}, WISLAudioProcessorConfig>;
   if (nodeConfig === undefined) {
     console.error(`Failed to get node config for type '${type}'`);
     return utilities;
@@ -102,12 +140,15 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
 
   utilities.getJackProps = (name) => {
     let type = "unknown";
+    let label: string | undefined = undefined;
 
     if (nodeConfig.processor !== undefined) {
       if (name in nodeConfig.processor.inputs) {
         type = "input";
+        label = nodeConfig.processor.inputs[name].label;
       } else if (name in nodeConfig.processor.outputs) {
         type = "output";
+        label = nodeConfig.processor.outputs[name].label;
       }
     }
 
@@ -116,19 +157,21 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
       type = "output";
     }
 
-    return { name, type: type as JackType };
+    return { label, name, type: type as JackType };
   };
 
   utilities.getKnobProps = (name) => {
     const param =
       nodeConfig.processor !== undefined && name in nodeConfig.processor.params
         ? nodeConfig.processor.params[name]
-        : undefined;
+        : name in nodeConfig.numberParams
+          ? nodeConfig.numberParams[name]
+          : undefined;
 
     return {
       defaultValue: param?.defaultValue,
       displayConfig: param?.displayConfig,
-      label: name,
+      label: param?.label ?? name,
       max: param?.max ?? 1,
       min: param?.min ?? 0,
       step: param?.step,
@@ -141,6 +184,24 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
         }
       },
     } satisfies KnobProps;
+  };
+
+  utilities.useDisplayValue = (name) => {
+    const param =
+      nodeConfig.processor !== undefined && name in nodeConfig.processor.params
+        ? nodeConfig.processor.params[name]
+        : name in nodeConfig.numberParams
+          ? nodeConfig.numberParams[name]
+          : undefined;
+
+    // Use $derived internally to prevent triggering state updates when the value doesn't change
+    const value = $derived(getDisplayValue(data[name] as number, param?.displayConfig));
+
+    return {
+      get current() {
+        return value;
+      },
+    };
   };
 
   utilities.setParam = (key, value) => {
