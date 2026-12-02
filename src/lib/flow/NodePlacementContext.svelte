@@ -52,7 +52,15 @@
         {#each Object.entries(nodeRegistry) as [name, node] (name)}
           <button class="node-wrapper" onclick={() => placeNode(name)}>
             <div class="node">
-              <node.node type={name} />
+              <node.node
+                {...initializeNode({
+                  data: {},
+                  id: `${Math.random()}`,
+                  origin: [0, 0],
+                  position: { x: 0, y: 0 },
+                  type: name,
+                })[0]}
+              />
             </div>
           </button>
         {:else}
