@@ -1,26 +1,58 @@
 import type { Node, NodeOrigin, XYPosition } from "@xyflow/svelte";
 
-import type { WISLNodeConfig } from "./config";
+import type { GenericParamConfig, WISLNodeConfig } from "./config";
 
 import { audioManager, type ProcessorWorkletNode } from "../../audio";
 import { type WISLAudioProcessorConfig } from "../../audio/shared";
 import { nodeRegistry } from "../registry";
 
 export type GetNodeType<
-  TConfig extends WISLNodeConfig<string, undefined | WISLAudioProcessorConfig>,
-> = WISLNode<TConfig["name"], TConfig["processor"]>;
+  TConfig extends WISLNodeConfig<
+    string,
+    string,
+    Record<string, GenericParamConfig>,
+    undefined | WISLAudioProcessorConfig
+  >,
+> = WISLNode<
+  TConfig["name"],
+  keyof TConfig["numberParams"] & string,
+  TConfig["params"],
+  TConfig["processor"]
+>;
+
+type LiteralKeys<T> = keyof {
+  [P in keyof T as string extends P ? never : P]: unknown;
+};
+
+export type MergeParams<
+  TProcessorConfig extends undefined | WISLAudioProcessorConfig,
+  TNumberParamNames extends string,
+  TGenericParams extends Record<string, GenericParamConfig>,
+> = {
+  [
+    K in
+      | LiteralKeys<TGenericParams>
+      | TNumberParamNames
+      | (TProcessorConfig extends { params?: infer TParams }
+          ? Extract<keyof TParams, string>
+          : never)
+  ]: K extends LiteralKeys<TGenericParams>
+    ? TGenericParams[K]["defaultValue"]
+    : // Do this string check to prevent default node types with generic param
+      // types of `unknown` from collapsing to number
+      string extends K
+      ? TGenericParams[string]["defaultValue"]
+      : number;
+};
 
 export type WISLNode<
   TName extends string = string,
+  TNumberParamNames extends string = never,
+  TGenericParams extends Record<string, GenericParamConfig> = Record<string, GenericParamConfig>,
   TProcessorConfig extends undefined | WISLAudioProcessorConfig =
     undefined | WISLAudioProcessorConfig,
 > = Node<
-  WISLNodeData<
-    TProcessorConfig extends WISLAudioProcessorConfig
-      ? Record<keyof TProcessorConfig["params"], number>
-      : undefined,
-    TProcessorConfig
-  >,
+  WISLNodeData<MergeParams<TProcessorConfig, TNumberParamNames, TGenericParams>, TProcessorConfig>,
   TName
 >;
 
@@ -38,9 +70,9 @@ export interface JsonifiedNode {
 }
 
 export type WISLNodeData<
-  TParams extends Record<string, unknown> | undefined = undefined,
+  TParams extends Record<string, unknown> = {},
   TProcessorConfig extends undefined | WISLAudioProcessorConfig = undefined,
-> = (TParams extends Record<string, unknown> ? TParams : {}) &
+> = TParams &
   (TProcessorConfig extends WISLAudioProcessorConfig
     ? { processor: ProcessorWorkletNode<TProcessorConfig> }
     : { processor?: undefined }) & { [key: string]: unknown };
@@ -51,7 +83,10 @@ export type WISLNodeData<
  * @param node A valid node
  * @returns ['node' with updated data, boolean: true if node was initialized successfully]
  */
-export const initializeNode = (node: WISLNode): [WISLNode, boolean] => {
+export const initializeNode = (
+  node: WISLNode,
+  visualOnly: boolean = false,
+): [WISLNode, boolean] => {
   if (!(node.type in nodeRegistry)) {
     console.error(`Failed to initialize node: type '${node.type}' is not registered`);
     return [node, false];
@@ -59,8 +94,20 @@ export const initializeNode = (node: WISLNode): [WISLNode, boolean] => {
 
   const config = nodeRegistry[node.type].config;
 
+  // Initialize param reflections to their defaults if they aren't defined yet
+  for (const [name, info] of Object.entries(config.numberParams)) {
+    if (!Object.hasOwn(node.data, name)) {
+      node.data[name] = info.defaultValue;
+    }
+  }
+
+  for (const [name, info] of Object.entries(config.params)) {
+    if (!Object.hasOwn(node.data, name)) {
+      node.data[name] = info.defaultValue;
+    }
+  }
+
   if (config.processor !== undefined) {
-    // Initialize param reflections to their defaults if they aren't defined yet
     for (const [name, info] of Object.entries(
       (config.processor as WISLAudioProcessorConfig).params,
     )) {
@@ -69,10 +116,12 @@ export const initializeNode = (node: WISLNode): [WISLNode, boolean] => {
       }
     }
 
-    node.data.processor = audioManager.addProcessor(node.id, config.processor);
+    if (!visualOnly) {
+      node.data.processor = audioManager.addProcessor(node.id, config.processor);
 
-    if (node.data.processor === undefined) {
-      return [node, false];
+      if (node.data.processor === undefined) {
+        return [node, false];
+      }
     }
   }
 
@@ -88,6 +137,14 @@ export const jsonifyNode = (node: WISLNode) => {
 
   if (node.type in nodeRegistry) {
     const config = nodeRegistry[node.type].config;
+
+    for (const name of Object.keys(config.numberParams)) {
+      jsonData[name] = node.data[name];
+    }
+
+    for (const name of Object.keys(config.params)) {
+      jsonData[name] = node.data[name];
+    }
 
     if (config.processor !== undefined) {
       for (const name of Object.keys((config.processor as WISLAudioProcessorConfig).params)) {
