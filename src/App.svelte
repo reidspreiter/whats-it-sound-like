@@ -6,6 +6,7 @@
   import type { WISLAudioProcessorConfig } from "./lib/audio/shared";
 
   import { audioManager } from "./lib/audio";
+  import { Loader } from "./lib/components";
   import { MainFlow, SelectionMonitor } from "./lib/flow";
   import { nodeRegistry } from "./lib/nodes";
   import { KeybindHintProvider, KeybindKeyListener, NotificationProvider } from "./lib/state";
@@ -41,5 +42,18 @@
     <NotificationProvider />
   </div>
 {:else}
-  <p>Initializing...</p>
+  <div class="loader-wrapper">
+    <Loader />
+  </div>
 {/if}
+
+<style>
+  .loader-wrapper {
+    width: 100%;
+    height: 100%;
+    background-color: var(--color-analog-well);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+</style>
