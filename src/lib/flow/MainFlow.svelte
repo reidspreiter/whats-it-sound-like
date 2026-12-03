@@ -15,6 +15,7 @@
   import { onDestroy, tick, untrack } from "svelte";
 
   import { audioManager } from "../audio";
+  import { Loader } from "../components";
   import {
     Cable,
     CABLE_NAME,
@@ -45,6 +46,8 @@
   import StatusBar from "./StatusBar.svelte";
 
   let context = $state<NodeRenderContext>({ visualOnly: false });
+  let saveInProgress = $state(false);
+
   setNodeRenderContext(context);
 
   let nodes = $state.raw<WISLNode[]>([]);
@@ -55,9 +58,10 @@
     () => {
       if (activeProject.id !== null) {
         saveProjectFlow(activeProject.id, nodes, edges);
+        saveInProgress = false;
       }
     },
-    5000,
+    3000,
   );
 
   // Effect for changing projects
@@ -109,6 +113,7 @@
     const _ = nodes;
     const __ = edges;
 
+    saveInProgress = true;
     untrack(saveProjectFlowThrottled);
   });
 
@@ -217,6 +222,11 @@
   </Panel>
   <Panel position="bottom-left" style="margin: 0;">
     <StatusBar />
+  </Panel>
+  <Panel position="bottom-right" style="margin: 0; padding: 4px;">
+    {#if saveInProgress}
+      <Loader height="10px" width="20px" color="var(--color-text-primary)" />
+    {/if}
   </Panel>
 </SvelteFlow>
 <NodePlacementContext bind:this={nodePlacementContextRef} />
