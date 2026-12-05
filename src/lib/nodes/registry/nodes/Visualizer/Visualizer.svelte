@@ -562,20 +562,10 @@
 
   import { audioManager } from "../../../../audio";
   import { Icon } from "../../../../components";
-  import {
-    getNodeRenderContext,
-    Jack,
-    Knob,
-    NodeSurface,
-    Switch,
-    SwitchHousing,
-    useWISLNode,
-  } from "../../../node";
-
-  const context = getNodeRenderContext();
+  import { Jack, Knob, NodeSurface, Switch, SwitchHousing, useWISLNode } from "../../../node";
 
   let { data, id }: VisualizerNode = $props();
-  let { getJackProps, getKnobProps, setParam, useAnimation, useDisplayValue } =
+  let { displayOnly, getJackProps, getKnobProps, setParam, useAnimation, useDisplayValue } =
     useWISLNode<VisualizerNode>(() => id);
   let fgCanvas = $state<HTMLCanvasElement | null>(null);
   let bgCanvas = $state<HTMLCanvasElement | null>(null);
@@ -634,69 +624,71 @@
     });
   });
 
-  $effect(() => {
-    if (!context.visualOnly && fgCanvas && bgCanvas && in1Data && in2Data) {
-      useAnimation(() => {
-        if (fgCanvas && bgCanvas && in1Data && in2Data) {
-          if (mode === "scope") {
-            drawDoubleOscilloscope(
-              fgCanvas,
-              bgCanvas,
-              scopeState,
-              time.current,
-              in1Connected ? processor.getInputScope("in1").readNew() : undefined,
-              in2Connected ? processor.getInputScope("in2").readNew() : undefined,
-              mult1.current,
-              mult2.current,
-              data.offset1,
-              data.offset2,
-            );
+  if (!displayOnly) {
+    $effect(() => {
+      if (fgCanvas && bgCanvas && in1Data && in2Data) {
+        useAnimation(() => {
+          if (fgCanvas && bgCanvas && in1Data && in2Data) {
+            if (mode === "scope") {
+              drawDoubleOscilloscope(
+                fgCanvas,
+                bgCanvas,
+                scopeState,
+                time.current,
+                in1Connected ? processor.getInputScope("in1").readNew() : undefined,
+                in2Connected ? processor.getInputScope("in2").readNew() : undefined,
+                mult1.current,
+                mult2.current,
+                data.offset1,
+                data.offset2,
+              );
 
-            frameCounter++;
+              frameCounter++;
 
-            if (frameCounter >= dataTargetFrames) {
-              frameCounter = 0;
+              if (frameCounter >= dataTargetFrames) {
+                frameCounter = 0;
 
-              const in1 = scopeState.in1;
-              const in2 = scopeState.in2;
-              const pp1 = (in1.max - in1.min).toFixed(2);
-              const pp2 = (in2.max - in2.min).toFixed(2);
+                const in1 = scopeState.in1;
+                const in2 = scopeState.in2;
+                const pp1 = (in1.max - in1.min).toFixed(2);
+                const pp2 = (in2.max - in2.min).toFixed(2);
 
-              // Safe to update dom since the paragraph tags have no children
-              // eslint-disable-next-line svelte/no-dom-manipulating
-              in1Data.textContent = `[1] pp ${pp1}  max ${in1.max.toFixed(2)}  min ${in1.min.toFixed(2)}`;
-              // eslint-disable-next-line svelte/no-dom-manipulating
-              in2Data.textContent = `[2] pp ${pp2}  max ${in2.max.toFixed(2)}  min ${in2.min.toFixed(2)}`;
+                // Safe to update dom since the paragraph tags have no children
+                // eslint-disable-next-line svelte/no-dom-manipulating
+                in1Data.textContent = `[1] pp ${pp1}  max ${in1.max.toFixed(2)}  min ${in1.min.toFixed(2)}`;
+                // eslint-disable-next-line svelte/no-dom-manipulating
+                in2Data.textContent = `[2] pp ${pp2}  max ${in2.max.toFixed(2)}  min ${in2.min.toFixed(2)}`;
+              }
+            } else {
+              drawDoubleFrequencySpectrum(
+                fgCanvas,
+                in1Connected ? analyzer1?.getSmoothedFloatFrequencyData() : undefined,
+                in2Connected ? analyzer2?.getSmoothedFloatFrequencyData() : undefined,
+              );
             }
-          } else {
-            drawDoubleFrequencySpectrum(
-              fgCanvas,
-              in1Connected ? analyzer1?.getSmoothedFloatFrequencyData() : undefined,
-              in2Connected ? analyzer2?.getSmoothedFloatFrequencyData() : undefined,
-            );
           }
-        }
-      });
-    }
-  });
+        });
+      }
+    });
 
-  $effect(() => {
-    if (mode === "scope") {
-      processor.startScopes();
-    } else {
-      processor.stopScopes();
-    }
-  });
+    $effect(() => {
+      if (mode === "scope") {
+        processor.startScopes();
+      } else {
+        processor.stopScopes();
+      }
+    });
 
-  $effect(() => {
-    if (analyzer1) {
-      analyzer1.fftSize = fftSize.current;
-    }
+    $effect(() => {
+      if (analyzer1) {
+        analyzer1.fftSize = fftSize.current;
+      }
 
-    if (analyzer2) {
-      analyzer2.fftSize = fftSize.current;
-    }
-  });
+      if (analyzer2) {
+        analyzer2.fftSize = fftSize.current;
+      }
+    });
+  }
 </script>
 
 <NodeSurface>

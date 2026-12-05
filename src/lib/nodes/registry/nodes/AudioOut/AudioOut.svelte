@@ -12,14 +12,14 @@
 
   import { audioManager } from "../../../../audio";
   import { clamp } from "../../../../util";
-  import { getNodeRenderContext, Jack, Knob, NodeSurface, useWISLNode } from "../../../node";
-
-  const context = getNodeRenderContext();
+  import { Jack, Knob, NodeSurface, useWISLNode } from "../../../node";
 
   let { data, id }: AudioOutNode = $props();
   let lChannelMeter = $state<HTMLDivElement>();
   let rChannelMeter = $state<HTMLDivElement>();
-  let { getJackProps, getKnobProps, useAnimation } = useWISLNode<AudioOutNode>(() => id);
+  let { displayOnly, getJackProps, getKnobProps, useAnimation } = useWISLNode<AudioOutNode>(
+    () => id,
+  );
 
   // Derive processor so updating parms doesn't trigger processor state updates
   const processor = $derived(data.processor);
@@ -28,13 +28,13 @@
   const ch2 = $derived(processor.getOutputAnalyzer("out", { channel: 2, fftSize: 256 }));
 
   onMount(() => {
-    if (!context.visualOnly) {
+    if (!displayOnly) {
       processor.connect(audioManager.destination);
     }
   });
 
   $effect(() => {
-    if (!context.visualOnly && ch1 && ch2) {
+    if (!displayOnly && ch1 && ch2) {
       useAnimation(() => {
         if (lChannelMeter !== undefined && rChannelMeter !== undefined) {
           const lScale = clamp(ch1.getRMS(), 0, 1);

@@ -67,6 +67,7 @@ type GetNumericParams<TNode extends WISLNode> =
     : Record<string, unknown>;
 
 interface WISLNodeUtilities<TNode extends WISLNode = WISLNode> {
+  displayOnly: boolean;
   getJackProps: <
     TName extends (TNode extends WISLNode<
       string,
@@ -100,6 +101,7 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
 
   // Default no-ops for error cases or visual render contexts that don't rely on complete functionality
   const utilities: WISLNodeUtilities<TNode> = {
+    displayOnly: false,
     getJackProps: (name) => {
       return { name, type: "output" };
     },
@@ -112,6 +114,7 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
   };
 
   if (context.visualOnly) {
+    utilities.displayOnly = true;
     return utilities;
   }
 
