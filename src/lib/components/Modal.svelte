@@ -3,6 +3,7 @@
   import type { HTMLAttributes } from "svelte/elements";
 
   import { IconButton, Portal, Surface } from ".";
+  import { audioManager } from "../audio";
 
   interface ModalProps extends HTMLAttributes<HTMLDivElement> {
     children?: Snippet;
@@ -29,6 +30,10 @@
     } else if (!initialized) {
       initialized = true;
     }
+  });
+
+  $effect(() => {
+    audioManager.damped = open;
   });
 </script>
 
