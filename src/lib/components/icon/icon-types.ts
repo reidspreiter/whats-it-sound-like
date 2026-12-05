@@ -18,6 +18,7 @@ export type IconName =
   | "plus"
   | "prohibit"
   | "speaker-hifi"
+  | "speaker-slash"
   | "trash"
   | "wave-sine"
   | "x-circle";

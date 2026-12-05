@@ -15,7 +15,6 @@
   import { onDestroy, tick, untrack } from "svelte";
 
   import { audioManager } from "../audio";
-  import { Loader } from "../components";
   import {
     Cable,
     CABLE_NAME,
@@ -34,6 +33,7 @@
   } from "../nodes";
   import {
     activeProject,
+    keybindFlags,
     loadProjectFlow,
     postError,
     preferences,
@@ -63,6 +63,10 @@
     },
     3000,
   );
+
+  $effect(() => {
+    audioManager.muted = keybindFlags.mute;
+  });
 
   // Effect for changing projects
   $effect(() => {
@@ -220,13 +224,6 @@
   <Panel position="top-left" style="margin: 0;">
     <MenuBar />
   </Panel>
-  <Panel position="bottom-left" style="margin: 0;">
-    <StatusBar />
-  </Panel>
-  <Panel position="bottom-right" style="margin: 0; padding: 4px;">
-    {#if saveInProgress}
-      <Loader height="10px" width="20px" color="var(--color-text-primary)" />
-    {/if}
-  </Panel>
+  <StatusBar {saveInProgress} />
 </SvelteFlow>
 <NodePlacementContext bind:this={nodePlacementContextRef} />
