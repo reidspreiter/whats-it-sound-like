@@ -8,6 +8,7 @@ export interface Keybinds {
   addEdgeOnTop: Keybind;
   deleteSelected: Keybind;
   deleteTopCable: Keybind;
+  mute: Keybind;
   selectCableEdge: Keybind;
 }
 
@@ -21,8 +22,19 @@ export const keybinds = $state<Keybinds>({
   addEdgeOnTop: ["Control"],
   deleteSelected: ["Backspace"],
   deleteTopCable: ["Shift"],
+  mute: ["m"],
   selectCableEdge: ["e"],
 });
+
+type KeybindActionType = "press" | "toggle";
+
+/**
+ * If a keybind does not have a corresponding keybind action, it is treated as
+ * if it was set to "toggle"
+ */
+const keybindActions: Partial<Record<keyof Keybinds, KeybindActionType>> = {
+  mute: "toggle",
+};
 
 /**
  * Which keybind-related keys are currently pressed
@@ -43,15 +55,35 @@ const makeKeybindFlags = (kb: Keybinds) => {
 };
 
 /**
- * What keybind actions are pressed
+ * What keybind actions are active
  */
 export const keybindFlags = $state<BooleanMap<Keybinds>>(makeKeybindFlags(keybinds));
 
+/**
+ * Indicates if a keybind is pressed or not. Pressed is different than active. Active
+ * respects the keybind's action, pressed is whether or not the keybind is pressed.
+ */
+const keybindsPressed: BooleanMap<Keybinds> = makeKeybindFlags(keybinds);
+
 const updateKeybindFlags = () => {
   for (const key in keybinds) {
-    keybindFlags[key as keyof Keybinds] = keybinds[key as keyof Keybinds].every((v) =>
-      keysPressed.has(v),
-    );
+    const _key = key as keyof Keybinds;
+    const pressed = keybinds[_key].every((v) => keysPressed.has(v));
+    const prevPressed = keybindsPressed[_key];
+
+    const action = keybindActions[_key];
+    switch (action) {
+      case "toggle":
+        if (!prevPressed && pressed) {
+          keybindFlags[_key] = !keybindFlags[_key];
+        }
+        break;
+      case "press":
+      default:
+        keybindFlags[_key] = pressed;
+    }
+
+    keybindsPressed[_key] = pressed;
   }
 };
 
