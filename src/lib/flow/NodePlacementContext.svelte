@@ -53,13 +53,16 @@
           <button class="node-wrapper" onclick={() => placeNode(name)}>
             <div class="node">
               <node.node
-                {...initializeNode({
-                  data: {},
-                  id: `${Math.random()}`,
-                  origin: [0, 0],
-                  position: { x: 0, y: 0 },
-                  type: name,
-                })[0]}
+                {...initializeNode(
+                  {
+                    data: {},
+                    id: `${Math.random()}`,
+                    origin: [0, 0],
+                    position: { x: 0, y: 0 },
+                    type: name,
+                  },
+                  true,
+                )[0]}
               />
             </div>
           </button>
