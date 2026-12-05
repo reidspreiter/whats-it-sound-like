@@ -93,6 +93,19 @@
       }
     }
 
+    // Now that we have the coordinates we desire, adjust them to fit in the window
+    if (pos.left < 0) {
+      pos.left = 0;
+    } else if (pos.left + popperWidth > window.innerWidth) {
+      pos.left = Math.max(0, window.innerWidth - popperWidth - 1);
+    }
+
+    if (pos.top < 0) {
+      pos.top = 0;
+    } else if (pos.top + popperHeight > window.innerHeight) {
+      pos.top = Math.max(0, window.innerHeight - popperHeight - 1);
+    }
+
     return pos;
   });
 </script>
