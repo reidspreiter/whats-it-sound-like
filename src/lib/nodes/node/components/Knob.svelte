@@ -7,22 +7,28 @@
 
   import { onMount } from "svelte";
 
-  import type { DisplayConfig } from "../../../audio/shared";
-
+  import {
+    type DisplayConfig,
+    PARAM_MODULATION_MULTIPLIER_MAX,
+    PARAM_MODULATION_MULTIPLIER_MIN,
+    PARAM_MODULATION_MULTIPLIER_RANGE,
+  } from "../../../audio/shared";
   import { IconButton, Popper, Surface, TextField, tooltip } from "../../../components";
   import { addKeybindHint, preferences, removeKeybindHint } from "../../../state";
   import { clamp } from "../../../util";
-  import { getDisplayValueString, revertDisplayValue } from "../param";
+  import { DEFAULT_DISPLAY_PRECISION, getDisplayValueString, revertDisplayValue } from "../param";
 
   export interface KnobProps {
     defaultValue?: number;
     displayConfig?: DisplayConfig;
     indicatorProps?: HTMLAttributes<HTMLSpanElement>;
+    isMultiplier?: boolean;
     knobProps?: HTMLAttributes<HTMLDivElement>;
     knobSize?: number;
-    label: string;
+    label?: string;
     max: number;
     min: number;
+    rangeRef?: null | SVGCircleElement;
     sensitivity?: number;
     step?: number;
     value: number;
@@ -32,11 +38,13 @@
     defaultValue,
     displayConfig,
     indicatorProps,
+    isMultiplier,
     knobProps,
     knobSize = 40,
     label,
     max,
     min,
+    rangeRef = $bindable(undefined),
     sensitivity = 1,
     step,
     value = $bindable(),
@@ -46,7 +54,13 @@
   let valueMenuOpen = $state(false);
 
   const rawSensitivity = $derived(sensitivity / 200);
-  const displayValue = $derived(getDisplayValueString(value, step, displayConfig));
+  const displayValue = $derived(
+    isMultiplier
+      ? (percent * PARAM_MODULATION_MULTIPLIER_RANGE - PARAM_MODULATION_MULTIPLIER_MAX).toFixed(
+          DEFAULT_DISPLAY_PRECISION,
+        )
+      : getDisplayValueString(value, step, displayConfig),
+  );
 
   let ptrLockDoubleClickTimeoutRef: null | number = null;
   let knobRef: HTMLDivElement;
@@ -167,6 +181,13 @@
 
               if (isNaN(newValue)) {
                 newValue = defaultValue ?? value;
+              } else if (isMultiplier) {
+                const multiplierPercent = clamp(
+                  (newValue - PARAM_MODULATION_MULTIPLIER_MIN) / PARAM_MODULATION_MULTIPLIER_RANGE,
+                  0,
+                  1,
+                );
+                newValue = (max - min) * multiplierPercent + min;
               } else {
                 newValue = revertDisplayValue(newValue, displayConfig);
               }
@@ -180,33 +201,49 @@
       </Surface>
     </Popper>
   </div>
-  <div
-    bind:this={knobRef}
-    class="knob nodrag"
-    {...knobProps}
-    onpointerdown={handlePointerDown}
-    onpointerup={stopDragging}
-    ondblclick={handleDoubleClick}
-    onmouseenter={() => {
-      addKeybindHint("initialize-knob", { description: "Initialize knob", keybind: ["dbl-click"] });
-      if (preferences.knobRotationStyle !== "absolute-rotary") {
-        addKeybindHint("knob-fine-drag", {
-          description: "Fine drag",
-          keybind: ["Ctrl", "Left-Click"],
+  <div style="position: relative;">
+    <svg class="arc fill" viewBox="0 0 120 120">
+      <!-- r="58" leaves a buffer for the stroke width. -->
+      <!-- 
+      Set to pathLength 150 so stroke dasharray values of 100 map to 240 degrees
+      of the circle so we can do percentage-based animations.
+      -->
+      <circle cx="60" cy="60" r="58" pathLength="150" />
+    </svg>
+    <svg class="arc range" viewBox="0 0 120 120">
+      <circle bind:this={rangeRef} cx="60" cy="60" r="58" pathLength="150" />
+    </svg>
+    <div
+      bind:this={knobRef}
+      class="knob nodrag"
+      {...knobProps}
+      onpointerdown={handlePointerDown}
+      onpointerup={stopDragging}
+      ondblclick={handleDoubleClick}
+      onmouseenter={() => {
+        addKeybindHint("initialize-knob", {
+          description: "Initialize knob",
+          keybind: ["dbl-click"],
         });
-      }
-    }}
-    onmouseleave={() => {
-      removeKeybindHint("initialize-knob");
-      removeKeybindHint("knob-fine-drag");
-    }}
-    style:--knob-rotation="{240 * percent - 120}deg"
-    use:tooltip={{
-      essential: true,
-      text: `${displayConfig?.displayLabel ?? label}: ${displayValue} ${displayConfig?.displayUnit ?? ""}`,
-    }}
-  >
-    <span class="knob-indicator" {...indicatorProps}></span>
+        if (preferences.knobRotationStyle !== "absolute-rotary") {
+          addKeybindHint("knob-fine-drag", {
+            description: "Fine drag",
+            keybind: ["Ctrl", "Left-Click"],
+          });
+        }
+      }}
+      onmouseleave={() => {
+        removeKeybindHint("initialize-knob");
+        removeKeybindHint("knob-fine-drag");
+      }}
+      style:--knob-rotation="{240 * percent - 120}deg"
+      use:tooltip={{
+        essential: true,
+        text: `${displayConfig?.displayLabel ?? label}: ${displayValue} ${displayConfig?.displayUnit ?? ""}`,
+      }}
+    >
+      <span class="knob-indicator" {...indicatorProps}></span>
+    </div>
   </div>
   <p>{label}</p>
 </div>
@@ -230,6 +267,36 @@
 
   .knob-wrapper:hover .knob-menu {
     display: block;
+  }
+
+  .arc {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(150deg);
+
+    width: calc(var(--knob-size) + 5px);
+    height: calc(var(--knob-size) + 5px);
+
+    pointer-events: none;
+  }
+
+  .arc,
+  .fill circle {
+    fill: none;
+    stroke: var(--color-surface-border);
+    stroke-width: 1;
+    stroke-dasharray: 100 100;
+  }
+
+  .range-arc,
+  .range circle {
+    fill: none;
+    stroke: var(--color-highlight-pink);
+    stroke-width: 0;
+    stroke-linecap: round;
+    stroke-dasharray: 0 100;
+    stroke-dashoffset: 0;
   }
 
   .knob {
