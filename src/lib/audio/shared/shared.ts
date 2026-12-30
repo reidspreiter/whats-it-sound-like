@@ -22,7 +22,7 @@ export type FFTSize = (typeof FFTSizes)[number];
 /**
  * List of reserved parameter names that nodes should not define
  */
-export const reservedParamNames = ["processor"] as const;
+export const reservedParamNames = ["processor", "options"] as const;
 
 /**
  * Reserved parameter names that nodes should not define
@@ -78,8 +78,62 @@ export interface NumberParamInfo {
   step?: number;
 }
 
-export interface WISLAudioParamInfo extends NumberParamInfo {
+// Values must be uint8 to fit in array buffer
+export const ParamModulationTypeIDs = {
+  additive: 0x00,
+  direct: 0x01,
+  maximum: 0x04,
+  minimum: 0x03,
+  multiplicative: 0x02,
+} as const;
+
+export type ParamModulationType = keyof typeof ParamModulationTypeIDs;
+export type ParamModulationTypeID = (typeof ParamModulationTypeIDs)[ParamModulationType];
+
+export const PARAM_MODULATION_MULTIPLIER_MIN = -10;
+export const PARAM_MODULATION_MULTIPLIER_MAX = 10;
+export const PARAM_MODULATION_MULTIPLIER_RANGE =
+  PARAM_MODULATION_MULTIPLIER_MAX - PARAM_MODULATION_MULTIPLIER_MIN;
+
+export const getModulatedVal = (
+  type: ParamModulationTypeID,
+  baseVal: number,
+  inputVal: number,
+  paramMin: number,
+  paramMax: number,
+) => {
+  switch (type) {
+    case ParamModulationTypeIDs.additive:
+      return baseVal + inputVal;
+    case ParamModulationTypeIDs.direct:
+      return inputVal;
+    case ParamModulationTypeIDs.maximum:
+      return Math.min(baseVal, inputVal);
+    case ParamModulationTypeIDs.minimum:
+      return Math.max(baseVal, inputVal);
+    case ParamModulationTypeIDs.multiplicative:
+      return (
+        (((baseVal - paramMin) / (paramMax - paramMin)) * PARAM_MODULATION_MULTIPLIER_RANGE -
+          PARAM_MODULATION_MULTIPLIER_MAX) *
+        inputVal
+      );
+    default:
+      return baseVal;
+  }
+};
+
+export interface WISLAudioParamInfo<
+  TModulationType extends ParamModulationType | undefined = undefined,
+> extends NumberParamInfo {
   automationRate?: AutomationRate;
+  defaultModulationType: TModulationType;
+  /**
+   * Ratio to convert signal (-1 to 1) to the audio parameter's unit.
+   * Defaults to the parameter's max value.
+   */
+  modulationPercRatio?: number;
+
+  modulationTypeIndex: TModulationType extends undefined ? undefined : number;
 }
 
 export interface WISLAudioProcessorConfig<
@@ -88,18 +142,29 @@ export interface WISLAudioProcessorConfig<
     WISLAudioInputInfo<boolean>
   >,
   TOutputs extends string = string,
-  TParams extends string = string,
+  TParams extends Record<string, WISLAudioParamInfo<ParamModulationType | undefined>> = Record<
+    string,
+    WISLAudioParamInfo<ParamModulationType | undefined>
+  >,
 > {
   inputs: TInputs;
   name: string;
   outputs: Record<TOutputs, WISLAudioOutputInfo>;
-  params: Record<TParams, WISLAudioParamInfo>;
+  params: TParams;
   url: string;
 }
 
 export type GetConfigInputsWithScopes<TProcessorConfig extends WISLAudioProcessorConfig> = keyof {
   [
     K in keyof TProcessorConfig["inputs"] as TProcessorConfig["inputs"][K] extends WISLAudioInputInfo<true>
+      ? K
+      : never
+  ]: true;
+};
+
+export type GetModulatableParams<TProcessorConfig extends WISLAudioProcessorConfig> = keyof {
+  [
+    K in keyof TProcessorConfig["params"] as TProcessorConfig["params"][K] extends WISLAudioParamInfo<ParamModulationType>
       ? K
       : never
   ]: true;
@@ -130,8 +195,24 @@ export const initializeWISLScopeArrays = (buffers: WISLScopeArrayBuffers): WISLS
 
 export const SCOPE_WAVEFORM_SAMPLES = 7000;
 
+/**
+ * Tracks the param modulation type for applicable params.
+ * Aligned for `Float32Array`.
+ *
+ * Only params marked with addModulatableParam are stored here.
+ *
+ * Layout:
+ * | modulation type | current input value | modulation type...
+ * The modulation index stored with params accesses the
+ * modulation type field for the param.
+ */
+export type ParamModulationBuffer = SharedArrayBuffer;
+export const PARAM_MODULATION_BUFFER_ENTRY_SIZE = 2;
+export const PARAM_MODULATION_BUFFER_CURR_INPUT_VALUE_OFFSET = 1;
+
 export interface WISLProcessorOptions {
   inputScopeBuffers?: Record<string, WISLScopeArrayBuffers>;
+  paramModulationBuffer?: ParamModulationBuffer;
 }
 
 export interface WISLWorkletNodeOptions extends Omit<AudioWorkletNodeOptions, "processorOptions"> {
