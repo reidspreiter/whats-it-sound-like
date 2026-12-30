@@ -3,8 +3,14 @@ import { WISLScope } from "./scope";
 import {
   type FFTSize,
   type GetConfigInputsWithScopes,
+  type GetModulatableParams,
+  PARAM_MODULATION_BUFFER_CURR_INPUT_VALUE_OFFSET,
+  PARAM_MODULATION_BUFFER_ENTRY_SIZE,
+  type ParamModulationType,
+  ParamModulationTypeIDs,
   SCOPE_WAVEFORM_SAMPLES,
   type WISLAudioProcessorConfig,
+  type WISLProcessorOptions,
   type WISLScopeArrayBuffers,
   type WISLWorkletNodeOptions,
 } from "./shared";
@@ -29,10 +35,15 @@ export class ProcessorWorkletNode<
   private config: WISLAudioProcessorConfig;
   private inputScopes: Record<GetConfigInputsWithScopes<TProcessorConfig>, WISLScope>;
   private outputAnalyzers: OutputAnalyzers<TProcessorConfig> = {};
+  private paramModulationInfo?: Float32Array<SharedArrayBuffer>;
 
   constructor(context: BaseAudioContext, config: WISLAudioProcessorConfig) {
     const inputEntries = Object.entries(config.inputs);
     const outputEntries = Object.entries(config.outputs);
+    const paramEntries = Object.entries(config.params);
+    const modulatableParamEntries = paramEntries.filter(
+      ([_, info]) => info.modulationTypeIndex !== undefined,
+    );
 
     const inputScopes = {} as Record<GetConfigInputsWithScopes<TProcessorConfig>, WISLScope>;
     const inputScopeBuffers: Record<string, WISLScopeArrayBuffers> = {};
@@ -56,6 +67,31 @@ export class ProcessorWorkletNode<
       outputChannelCount[info.index] = info.channelCount;
     }
 
+    let paramModulationTypeBuffer: SharedArrayBuffer | undefined = undefined;
+    let paramModulationTypesArray: Float32Array<SharedArrayBuffer> | undefined = undefined;
+    if (modulatableParamEntries.length > 0) {
+      paramModulationTypeBuffer = new SharedArrayBuffer(
+        Float32Array.BYTES_PER_ELEMENT *
+          modulatableParamEntries.length *
+          PARAM_MODULATION_BUFFER_ENTRY_SIZE,
+      );
+      paramModulationTypesArray = new Float32Array(paramModulationTypeBuffer);
+
+      for (const [_, info] of modulatableParamEntries) {
+        paramModulationTypesArray[info.modulationTypeIndex!] =
+          ParamModulationTypeIDs[info.defaultModulationType!];
+      }
+    }
+
+    const processorOptions: WISLProcessorOptions = {};
+    if (Object.keys(inputScopes).length > 0) {
+      processorOptions.inputScopeBuffers = inputScopeBuffers;
+    }
+
+    if (paramModulationTypeBuffer !== undefined) {
+      processorOptions.paramModulationBuffer = paramModulationTypeBuffer;
+    }
+
     const options = {
       channelCount: 1,
       channelCountMode: "explicit",
@@ -64,15 +100,17 @@ export class ProcessorWorkletNode<
         inputEntries.length === 0 && outputEntries.length === 0 ? 1 : inputEntries.length,
       numberOfOutputs: outputEntries.length,
       outputChannelCount,
-      processorOptions: {
-        inputScopeBuffers,
-      },
+      processorOptions,
     } satisfies WISLWorkletNodeOptions;
 
     super(context, config.name, options);
 
     this.config = config;
     this.inputScopes = inputScopes;
+
+    if (paramModulationTypesArray !== undefined) {
+      this.paramModulationInfo = paramModulationTypesArray;
+    }
   }
 
   /**
@@ -100,6 +138,25 @@ export class ProcessorWorkletNode<
     }
 
     return this.createOutputAnalyzer(name, options);
+  }
+
+  getParamModulationValue(name: GetModulatableParams<TProcessorConfig>) {
+    const paramIndex = this.config.params[name].modulationTypeIndex;
+
+    if (paramIndex !== undefined) {
+      return this.paramModulationInfo![
+        paramIndex + PARAM_MODULATION_BUFFER_CURR_INPUT_VALUE_OFFSET
+      ];
+    }
+    return 0;
+  }
+
+  setParamModulationType(name: GetModulatableParams<TProcessorConfig>, value: ParamModulationType) {
+    const paramIndex = this.config.params[name].modulationTypeIndex;
+
+    if (paramIndex !== undefined) {
+      this.paramModulationInfo![paramIndex] = ParamModulationTypeIDs[value];
+    }
   }
 
   setParamValue(name: keyof TProcessorConfig["params"], value: number) {
