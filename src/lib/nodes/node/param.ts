@@ -5,6 +5,8 @@ const getDecimalLength = (n: number): number => {
   return parts[1]?.length || 0;
 };
 
+export const DEFAULT_DISPLAY_PRECISION = 4;
+
 export const getDisplayValue = (value: number, displayConfig?: DisplayConfig) => {
   const displayBase = displayConfig?.displayBase ?? 0;
   const displayMultiplier = displayConfig?.displayMultiplier ?? 1;
@@ -28,7 +30,7 @@ export const getDisplayValueString = (
 
   const precision =
     step === 0 || step === undefined
-      ? (displayConfig?.displayPrecision ?? 4)
+      ? (displayConfig?.displayPrecision ?? DEFAULT_DISPLAY_PRECISION)
       : getDecimalLength(step);
 
   if (value === Number.MIN_SAFE_INTEGER) {
