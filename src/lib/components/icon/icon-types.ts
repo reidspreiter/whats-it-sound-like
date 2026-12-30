@@ -1,5 +1,6 @@
 // Automatically generated. Do not modify.
 export type IconName =
+  | "arrow-down"
   | "arrow-down-right"
   | "arrow-up-right"
   | "backspace"
@@ -9,8 +10,10 @@ export type IconName =
   | "equalizer"
   | "export"
   | "folder-open"
+  | "greater-than-or-equal"
   | "import"
   | "keyboard"
+  | "less-than-or-equal"
   | "mouse-left-click"
   | "mouse-middle-click"
   | "path"
@@ -21,4 +24,5 @@ export type IconName =
   | "speaker-slash"
   | "trash"
   | "wave-sine"
+  | "x"
   | "x-circle";

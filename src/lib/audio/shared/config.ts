@@ -1,17 +1,35 @@
-import type {
-  RejectReservedParamName,
-  WISLAudioInputInfo,
-  WISLAudioOutputInfo,
-  WISLAudioParamInfo,
-  WISLAudioProcessorConfig,
+import {
+  PARAM_MODULATION_BUFFER_ENTRY_SIZE,
+  type ParamModulationType,
+  type RejectReservedParamName,
+  type WISLAudioInputInfo,
+  type WISLAudioOutputInfo,
+  type WISLAudioParamInfo,
+  type WISLAudioProcessorConfig,
 } from ".";
 
 type Prettify<T> = { [K in keyof T]: T[K] } & {};
 
+interface WISLAudioInputConfig<TWithScope extends boolean> {
+  label?: string;
+  withScope?: TWithScope;
+}
+
+interface WISLAudioParamConfig extends Omit<
+  Omit<WISLAudioParamInfo, "defaultModulationType">,
+  "modulationTypeIndex"
+> {}
+
+interface WISLModulatableAudioParamConfig<
+  TModulationType extends ParamModulationType,
+> extends WISLAudioParamConfig {
+  defaultModulationType?: TModulationType;
+}
+
 class ProcessorConfigBuilder<
   TInputs extends Record<string, WISLAudioInputInfo<boolean>> = {},
   TOutputs extends string = never,
-  TParams extends string = never,
+  TParams extends Record<string, WISLAudioParamInfo<ParamModulationType | undefined>> = {},
 > {
   private data: WISLAudioProcessorConfig = {
     inputs: {},
@@ -39,7 +57,7 @@ class ProcessorConfigBuilder<
    */
   addInput<const TKey extends string, TWithScope extends boolean = false>(
     key: TKey,
-    config?: { label?: string; withScope?: TWithScope },
+    config?: WISLAudioInputConfig<TWithScope>,
   ) {
     const inputIndex = Object.keys(this.data.inputs).length;
     const withScope = (config?.withScope ?? false) as TWithScope;
@@ -59,6 +77,46 @@ class ProcessorConfigBuilder<
       ...this.data,
       inputs: nextInputs,
     });
+  }
+
+  /**
+   * Add an audio parameter to the processor and also add an input on the processor with
+   * the same name to allow for easy parameter modulation.
+   */
+  addModulatableParam<
+    const TKey extends string,
+    TDefaultModulationType extends ParamModulationType,
+    TWithScope extends boolean = false,
+  >(
+    key: RejectReservedParamName<TKey>,
+    config: {
+      input?: WISLAudioInputConfig<TWithScope>;
+      param: WISLModulatableAudioParamConfig<TDefaultModulationType>;
+    },
+  ) {
+    const nextModulationIndex =
+      Object.values(this.data.params).filter((v) => v.modulationTypeIndex !== undefined).length *
+      PARAM_MODULATION_BUFFER_ENTRY_SIZE;
+
+    const defaultModulationType = config.param.defaultModulationType ?? "additive";
+
+    const paramConfig: WISLAudioParamInfo<ParamModulationType> = {
+      ...config.param,
+      defaultModulationType,
+      modulationTypeIndex: nextModulationIndex,
+    };
+
+    const instance = this.addInput(key as string, config.input).addParam(
+      key,
+      // Cast here so we can reuse addParam method without exposing modulation-specific config
+      paramConfig as unknown as WISLAudioParamConfig,
+    );
+
+    type NextInputs = Prettify<Record<TKey, WISLAudioInputInfo<TWithScope>> & TInputs>;
+
+    type NextParams = Prettify<Record<TKey, WISLAudioParamInfo<TDefaultModulationType>> & TParams>;
+
+    return instance as ProcessorConfigBuilder<NextInputs, TOutputs, NextParams>;
   }
 
   /**
@@ -95,15 +153,17 @@ class ProcessorConfigBuilder<
    */
   addParam<const TKey extends string>(
     key: RejectReservedParamName<TKey>,
-    config: WISLAudioParamInfo,
+    config: WISLAudioParamConfig,
   ) {
     const nextParams = { ...this.data.params };
 
     if (typeof key === "string") {
-      nextParams[key] = config;
+      nextParams[key] = config as WISLAudioParamInfo;
     }
 
-    return new ProcessorConfigBuilder<TInputs, TOutputs, TKey | TParams>(undefined, undefined, {
+    type NextParams = Prettify<Record<TKey, WISLAudioParamInfo> & TParams>;
+
+    return new ProcessorConfigBuilder<TInputs, TOutputs, NextParams>(undefined, undefined, {
       ...this.data,
       params: nextParams,
     });

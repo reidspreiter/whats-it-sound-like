@@ -1,6 +1,10 @@
 import {
   type GetConfigInputsWithScopes,
+  type GetModulatableParams,
   initializeWISLScopeArrays,
+  PARAM_MODULATION_BUFFER_CURR_INPUT_VALUE_OFFSET,
+  PARAM_MODULATION_BUFFER_ENTRY_SIZE,
+  type ParamModulationTypeID,
   type WISLAudioProcessorConfig,
   type WISLProcessorOptions,
   type WISLScopeArrays,
@@ -88,6 +92,8 @@ export abstract class BaseWISLAudioProcessor<
   private inputIndexMap: string[];
   private inputScopes?: Record<GetConfigInputsWithScopes<C>, WISLScopeArrays>;
   private outputIndexMap: string[];
+  private paramIndexMap?: GetModulatableParams<C>[];
+  private paramModulationInfo?: Float32Array<SharedArrayBuffer>;
   private processArgs: WISLProcessArgs<C>;
 
   constructor(options: WebAudioOptions) {
@@ -123,6 +129,28 @@ export abstract class BaseWISLAudioProcessor<
       this.inputScopes ??= {} as Record<GetConfigInputsWithScopes<C>, WISLScopeArrays>;
       this.inputScopes[name as GetConfigInputsWithScopes<C>] = initializeWISLScopeArrays(buffers);
     }
+
+    const paramEntries = Object.entries(config.params);
+    if (options.processorOptions.paramModulationBuffer !== undefined) {
+      this.paramModulationInfo = new Float32Array(options.processorOptions.paramModulationBuffer);
+      this.paramIndexMap = new Array(
+        this.paramModulationInfo.length / PARAM_MODULATION_BUFFER_ENTRY_SIZE,
+      );
+
+      for (const [name, info] of paramEntries) {
+        if (info.modulationTypeIndex !== undefined) {
+          this.paramIndexMap[info.modulationTypeIndex / PARAM_MODULATION_BUFFER_ENTRY_SIZE] =
+            name as GetModulatableParams<C>;
+        }
+      }
+    }
+  }
+
+  getParamModulationType(name: GetModulatableParams<C>): ParamModulationTypeID {
+    const config = (this.constructor as typeof BaseWISLAudioProcessor).config as C;
+    return this.paramModulationInfo![
+      config.params[name].modulationTypeIndex!
+    ] as ParamModulationTypeID;
   }
 
   process(inputs: WebAudioInputs, outputs: WebAudioOutputs, params: WebAudioParams): boolean {
@@ -159,10 +187,20 @@ export abstract class BaseWISLAudioProcessor<
 
       (this.processArgs.inputs as Record<string, unknown>)[inputName] = inputs[i];
     }
+
     for (let i = 0; i < outputs.length; i++) {
       (this.processArgs.outputs as Record<string, unknown>)[this.outputIndexMap[i]] = outputs[i];
     }
     (this.processArgs.params as Record<string, unknown>) = params;
+
+    if (this.paramModulationInfo !== undefined && this.paramIndexMap !== undefined) {
+      for (let i = 0; i < this.paramIndexMap.length; i++) {
+        const name = this.paramIndexMap[i];
+        this.paramModulationInfo[
+          i * PARAM_MODULATION_BUFFER_ENTRY_SIZE + PARAM_MODULATION_BUFFER_CURR_INPUT_VALUE_OFFSET
+        ] = this.processArgs.inputs[name][0]?.[0] ?? 0;
+      }
+    }
 
     this.wislProcess(this.processArgs);
     return true;
