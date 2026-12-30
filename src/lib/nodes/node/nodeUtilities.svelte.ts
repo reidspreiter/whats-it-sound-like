@@ -1,7 +1,11 @@
 import { useNodesData, useSvelteFlow } from "@xyflow/svelte";
 
-import type { WISLAudioProcessorConfig } from "../../audio/shared";
-import type { JackProps, JackType, KnobProps } from "./components";
+import type {
+  GetModulatableParams,
+  ParamModulationType,
+  WISLAudioProcessorConfig,
+} from "../../audio/shared";
+import type { JackProps, JackType, KnobProps, ModulatableParameterProps } from "./components";
 
 import {
   type GenericParamConfig,
@@ -10,6 +14,7 @@ import {
   type MergeParams,
   type WISLNode,
   type WISLNodeConfig,
+  type WISLNodeData,
 } from ".";
 import { nodeRegistry } from "../registry";
 
@@ -48,6 +53,18 @@ type GetParams<TNode extends WISLNode> =
     ? MergeParams<TProcessorConfig, TNumberParamNames, TGenericParams>
     : Record<string, unknown>;
 
+type _GetModulatableParamNames<TNode extends WISLNode> =
+  TNode extends WISLNode<
+    string,
+    string,
+    Record<string, GenericParamConfig>,
+    infer TProcessorConfig extends undefined | WISLAudioProcessorConfig
+  >
+    ? TProcessorConfig extends WISLAudioProcessorConfig
+      ? GetModulatableParams<TProcessorConfig>
+      : never
+    : never;
+
 type GetNumericParams<TNode extends WISLNode> =
   TNode extends WISLNode<
     string,
@@ -81,9 +98,16 @@ interface WISLNodeUtilities<TNode extends WISLNode = WISLNode> {
     name: TName,
   ) => JackProps;
   getKnobProps: <TName extends keyof GetNumericParams<TNode>>(name: string & TName) => KnobProps;
+  getModulatableParamProps: <TName extends _GetModulatableParamNames<TNode>>(
+    name: TName,
+  ) => ModulatableParameterProps;
   setParam: <TName extends keyof GetParams<TNode>>(
     name: string & TName,
     value: GetParams<TNode>[TName],
+  ) => void;
+  setParamModulationType: <TName extends _GetModulatableParamNames<TNode>>(
+    name: TName,
+    type: ParamModulationType,
   ) => void;
   useAnimation: typeof useAnimation;
   useDisplayValue: <TName extends keyof GetNumericParams<TNode>>(
@@ -108,7 +132,17 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
     getKnobProps: (name) => {
       return { defaultValue: 0.5, label: name, max: 1, min: 0, value: 0.5 };
     },
+    getModulatableParamProps: (name) => {
+      return {
+        defaultModulationType: "additive",
+        jackProps: { name, type: "input" },
+        knobProps: { defaultValue: 0.5, label: name, max: 1, min: 0, value: 0.5 },
+        modulationType: "additive",
+        nodeId: id,
+      };
+    },
     setParam: () => {},
+    setParamModulationType: () => {},
     useAnimation,
     useDisplayValue: () => ({ current: 0 }),
   };
@@ -187,6 +221,37 @@ export function useWISLNode<TNode extends WISLNode = WISLNode>(
         }
       },
     } satisfies KnobProps;
+  };
+
+  utilities.setParamModulationType = (name, type) => {
+    data.processor?.setParamModulationType(name, type);
+
+    updateNodeData(id, { options: { modulation: { [name]: { modulationType: type } } } });
+  };
+
+  utilities.getModulatableParamProps = (name) => {
+    let defaultModulationType = nodeConfig.processor.params[name].defaultModulationType;
+
+    if (defaultModulationType === undefined) {
+      console.error(`Default modulation type for ${name} is false`);
+      defaultModulationType = "additive";
+    }
+
+    return {
+      defaultModulationType,
+      jackProps: utilities.getJackProps(name),
+      knobProps: utilities.getKnobProps(name),
+      modulationPercRatio: nodeConfig.processor.params[name].modulationPercRatio,
+      get modulationType() {
+        return (data as WISLNodeData<{}, WISLAudioProcessorConfig>).options.modulation[name]
+          .modulationType;
+      },
+      set modulationType(v) {
+        utilities.setParamModulationType(name, v);
+      },
+      nodeId: id,
+      processor: data.processor,
+    } satisfies ModulatableParameterProps;
   };
 
   utilities.useDisplayValue = (name) => {
