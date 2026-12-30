@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     Background,
+    type Connection,
     type EdgeTypes,
     type NodeTypes,
     type OnBeforeConnect,
@@ -13,6 +14,7 @@
   } from "@xyflow/svelte";
   import "@xyflow/svelte/dist/base.css";
   import { onDestroy, tick, untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import { audioManager } from "../audio";
   import {
@@ -26,6 +28,7 @@
   import {
     deleteNode,
     initializeNode,
+    type JackType,
     nodeRegistry,
     type NodeRenderContext,
     setNodeRenderContext,
@@ -41,6 +44,7 @@
     saveProjectFlow,
   } from "../state";
   import { useThrottleCallback } from "../util";
+  import { getJackConnectionContextKey, setJackConnectionContext } from "./context";
   import { MenuBar } from "./menu";
   import NodePlacementContext from "./NodePlacementContext.svelte";
   import StatusBar from "./StatusBar.svelte";
@@ -63,6 +67,29 @@
     },
     3000,
   );
+
+  const activeConnections = new SvelteMap<string, number>();
+  setJackConnectionContext(activeConnections);
+
+  const updateEdgeCount = (
+    nodeId: string,
+    type: JackType,
+    handleId: null | string | undefined,
+    delta: -1 | 1,
+  ) => {
+    const key = getJackConnectionContextKey(nodeId, type, handleId);
+    const next = (activeConnections.get(key) ?? 0) + delta;
+    if (next <= 0) {
+      activeConnections.delete(key);
+    } else {
+      activeConnections.set(key, next);
+    }
+  };
+
+  const updateConnectionCount = (connection: Connection | WISLEdge, delta: -1 | 1) => {
+    updateEdgeCount(connection.source, "output", connection.sourceHandle, delta);
+    updateEdgeCount(connection.target, "input", connection.targetHandle, delta);
+  };
 
   $effect(() => {
     audioManager.muted = keybindFlags.mute;
@@ -106,6 +133,12 @@
             }
 
             edges = newEdges;
+
+            // Assigning to the edges array is not considered a "connection" event
+            // so update all connection counts
+            for (const edge of edges) {
+              updateConnectionCount(edge, 1);
+            }
             fitView();
           });
         });
@@ -122,22 +155,20 @@
   });
 
   const handleDelete: OnDelete<WISLNode> = (params: { edges: WISLEdge[]; nodes: WISLNode[] }) => {
-    if (params.edges.length > 0) {
-      for (const edge of params.edges) {
-        const success = deleteEdge(edge, getNodes);
+    for (const edge of params.edges) {
+      updateConnectionCount(edge, -1);
 
-        if (!success) {
-          postError(
-            `Failed to delete edge from '${edge.source}.${edge.sourceHandle}' to '${edge.target}.${edge.targetHandle}'`,
-          );
-        }
+      const success = deleteEdge(edge, getNodes);
+
+      if (!success) {
+        postError(
+          `Failed to delete edge from '${edge.source}.${edge.sourceHandle}' to '${edge.target}.${edge.targetHandle}'`,
+        );
       }
     }
 
-    if (params.nodes.length > 0) {
-      for (const node of params.nodes) {
-        deleteNode(node);
-      }
+    for (const node of params.nodes) {
+      deleteNode(node);
     }
   };
 
@@ -170,6 +201,7 @@
     );
 
     if (success) {
+      updateConnectionCount(c, 1);
       edges = [...edges, newEdge];
     } else {
       postError(
@@ -179,6 +211,9 @@
   };
 
   const onReconnect: OnReconnect<WISLEdge> = (oldEdge, newConnection) => {
+    updateConnectionCount(oldEdge, -1);
+    updateConnectionCount(newConnection, 1);
+
     const deleteSuccess = deleteEdge(oldEdge, getNodes);
 
     if (!deleteSuccess) {
