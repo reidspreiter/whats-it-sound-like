@@ -17,7 +17,13 @@
 </script>
 
 <div bind:this={divRef} class="switch-module">
-  <label class="switch-btn">
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <!--
+   Safe to ignore these warnings. We add a click handler to label to stop click events from propagating
+   to Svelte Flow's selection handler while getting the benefits of Svelte's click handler optimizations and simplicity.
+  -->
+  <label class="switch-btn nodrag" onclick={(e) => e.stopPropagation()}>
     <input type="checkbox" bind:checked class="switch-input" onchange={() => onchange?.(checked)} />
     <div
       class="face top top-contents"
