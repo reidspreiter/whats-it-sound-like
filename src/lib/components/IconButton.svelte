@@ -10,10 +10,25 @@
     name: IconName;
   }
 
-  let { description, iconProps, name, ...others }: IconButtonProps = $props();
+  let {
+    class: className,
+    description,
+    iconProps,
+    name,
+    onclick,
+    ...others
+  }: IconButtonProps = $props();
 </script>
 
-<button use:tooltip={{ text: description }} {...others}><Icon {name} {...iconProps} /></button>
+<button
+  class="{className} nodrag"
+  onclick={(e) => {
+    e.stopPropagation();
+    onclick?.(e);
+  }}
+  use:tooltip={{ text: description }}
+  {...others}><Icon {name} {...iconProps} /></button
+>
 
 <style>
   button {
